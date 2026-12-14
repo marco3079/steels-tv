@@ -234,7 +234,7 @@ public class Home extends Activity {
     // ---- correção do "TV muda ao ligar" ----
     // O Google Assistente silencia o som (STREAM_MUSIC) quando a TV entra em espera e só devolve
     // um tempo depois de ligar; se um app é aberto antes disso, fica sem som. Aqui o launcher
-    // devolve o som assim que a tela liga e de novo ao abrir um app logo em seguida.
+    // devolve o som assim que a tela liga e continua conferindo nos 2 minutos seguintes.
     long wakeAt = android.os.SystemClock.elapsedRealtime();
 
     final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
@@ -262,9 +262,11 @@ public class Home extends Activity {
         }
     }
 
-    /** Tenta várias vezes nos primeiros segundos, porque o sistema ainda está acordando. */
+    /** Vigia o som a cada 3 s nos 2 primeiros minutos depois de ligar: o Assistente pode reiniciar
+     *  atrasado (TV com pouca memória) e silenciar de novo com a tela já ligada. */
     void unmuteBurst() {
-        for (int ms : new int[]{0, 1500, 4000, 8000, 15000}) handler.postDelayed(unmuteTask, ms);
+        handler.removeCallbacks(unmuteTask);
+        for (int ms = 0; ms <= 120000; ms += 3000) handler.postDelayed(unmuteTask, ms);
     }
 
     void launch(AppInfo a) {
