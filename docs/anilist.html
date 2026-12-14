@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steel's TV · login do AniList</title>
+<body style="font-family:sans-serif;background:#05070b;color:#fff;padding:32px;max-width:520px;margin:auto">
+<h2 style="color:#1f6bff">Steel's TV</h2>
+<p id="msg" style="font-size:18px;line-height:1.5">Um instante…</p>
+<script>
+// Ponte do login do AniList para a TV.
+// 1) A TV manda o celular para cá com ?tv=IP:PORTA&n=CODIGO&client=ID. Guardamos o endereço da TV
+//    e seguimos para a autorização do AniList.
+// 2) O AniList devolve para cá com #access_token=... e repassamos para a TV, na rede local.
+// Nada é enviado a servidor nenhum: esta página só redireciona o seu navegador.
+(function () {
+  var msg = document.getElementById('msg');
+  var q = new URLSearchParams(location.search);
+  var h = new URLSearchParams(location.hash.replace(/^#/, ''));
+  var privado = /^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}):\d{2,5}$/;
+
+  if (q.get('tv')) {
+    var tv = q.get('tv'), n = q.get('n') || '', client = q.get('client') || '';
+    if (!privado.test(tv) || !/^[A-Za-z0-9]{8,64}$/.test(n) || !/^\d+$/.test(client)) {
+      msg.textContent = 'Endereço inválido. Comece de novo pela TV.';
+      return;
+    }
+    localStorage.setItem('steels_tv', tv + '|' + n);
+    location.replace('https://anilist.co/api/v2/oauth/authorize?client_id=' + client + '&response_type=token');
+    return;
+  }
+  var token = h.get('access_token');
+  var salvo = (localStorage.getItem('steels_tv') || '').split('|');
+  if (token && privado.test(salvo[0] || '')) {
+    localStorage.removeItem('steels_tv');
+    history.replaceState(null, '', location.pathname); // tira o acesso da barra de endereço
+    var destino = 'http://' + salvo[0] + '/cb?token=' + encodeURIComponent(token) + '&state=' + encodeURIComponent(salvo[1] || '');
+    msg.innerHTML = 'Autorizado. Enviando para a TV… Se nada acontecer, <a style="color:#6fa5ff" href="' + destino + '">toque aqui</a>.';
+    location.replace(destino);
+    return;
+  }
+  msg.textContent = 'Esta página faz parte do login do Steel\'s TV. Comece pela TV: Animes > Entrar no AniList.';
+})();
+</script>
+</body>
+</html>

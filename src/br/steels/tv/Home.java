@@ -76,8 +76,10 @@ public class Home extends Activity {
             "com.netflix.ninja", "com.amazon.amazonvideo.livingroom", "com.disney.disneyplus",
             "com.globo.globotv", "com.crunchyroll.crunchyroid", "com.wbd.stream", "com.hbo.hbonow",
             "com.apple.atve.androidtv.appletv"};
-    static final String[] MENU = {"Início", "Filmes", "Séries", "Apps", "Configurações"};
-    static final int[] MENU_ICON = {Icon.HOME, Icon.FILM, Icon.TV, Icon.GRID, Icon.GEAR};
+    static final String[] MENU = {"Início", "Filmes", "Séries", "Animes", "Calendário", "Apps", "Configurações"};
+    /** Página que cada item do menu abre (os números das páginas antigas foram mantidos). */
+    static final int[] MENU_PAGE = {0, 1, 2, AnimeUi.P_ANIMES, AnimeUi.P_CALENDAR, 3, 4};
+    static final int[] MENU_ICON = {Icon.HOME, Icon.FILM, Icon.TV, Icon.STAR, Icon.CALENDAR, Icon.GRID, Icon.GEAR};
 
     static class AppInfo {
         String pkg, label;
@@ -120,6 +122,7 @@ public class Home extends Activity {
         density = getResources().getDisplayMetrics().density;
         prefs = getSharedPreferences("steels", MODE_PRIVATE);
         loadApps();
+        anime = new AnimeUi(this);
 
         FrameLayout root = new FrameLayout(this);
         root.addView(new BgView(this, dp(166)), new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -147,6 +150,7 @@ public class Home extends Activity {
         registerReceiver(pkgReceiver, f);
         registerReceiver(screenReceiver, new IntentFilter(Intent.ACTION_SCREEN_ON));
         registerReceiver(installReceiver, new IntentFilter(Update.ACTION_STATUS));
+        handler.postDelayed(animeTick, 40000);
         handler.postDelayed(() -> checkUpdate(false), 25000); // confere atualização sem atrasar a abertura
         unmuteBurst();
 
@@ -167,6 +171,7 @@ public class Home extends Activity {
             loadApps();
             showPage(page);
         }
+        if (page == AnimeUi.P_DETAIL && anime.askWatched) showPage(page);
         handler.removeCallbacks(tick);
         tick.run();
     }
@@ -184,6 +189,11 @@ public class Home extends Activity {
 
     @Override public void onBackPressed() {
         if (page == 5) showPage(4);
+        else if (page == AnimeUi.P_DETAIL) showPage(anime.detailFrom);
+        else if (page == AnimeUi.P_LOGIN) {
+            anime.api.stopLogin();
+            showPage(AnimeUi.P_ANIMES);
+        }
         else if (page != 0) showPage(0); // um launcher nunca fecha
     }
 
@@ -320,7 +330,7 @@ public class Home extends Activity {
         s.addView(brand, new LinearLayout.LayoutParams(MATCH, dp(30)));
 
         View gap = new View(this);
-        s.addView(gap, new LinearLayout.LayoutParams(MATCH, dp(50)));
+        s.addView(gap, new LinearLayout.LayoutParams(MATCH, dp(26)));
 
         for (int i = 0; i < MENU.length; i++) {
             final int idx = i;
@@ -336,10 +346,10 @@ public class Home extends Activity {
             item.setOnFocusChangeListener((v, has) -> styleMenu());
             item.setOnClickListener(v -> {
                 if (false) return;
-                else showPage(idx);
+                else showPage(MENU_PAGE[idx]);
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, dp(38));
-            lp.bottomMargin = dp(8);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, dp(36));
+            lp.bottomMargin = dp(6);
             s.addView(item, lp);
             menuViews[i] = item;
         }
@@ -369,7 +379,9 @@ public class Home extends Activity {
     void styleMenu() {
         for (int i = 0; i < menuViews.length; i++) {
             LinearLayout item = (LinearLayout) menuViews[i];
-            boolean sel = i == page || (page == 5 && i == 4), foc = item.isFocused();
+            int mp = MENU_PAGE[i];
+            boolean sel = mp == page || (page == 5 && mp == 4) || (page == AnimeUi.P_LOGIN && mp == AnimeUi.P_ANIMES)
+                    || (page == AnimeUi.P_DETAIL && mp == anime.detailFrom), foc = item.isFocused();
             GradientDrawable g;
             if (sel) {
                 g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF2A78FF, 0xFF0F4FE0});
@@ -411,7 +423,17 @@ public class Home extends Activity {
 
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
 
-        upChip = text("Atualização disponível", 10.5f, WHITE, Typeface.BOLD);
+        aniChip = text("", 10.5f, WHITE, Typeface.BOLD);
+        aniChip.setGravity(Gravity.CENTER);
+        aniChip.setPadding(dp(12), 0, dp(12), 0);
+        aniChip.setFocusable(true);
+        aniChip.setVisibility(View.GONE);
+        pillStyle(aniChip, 0xFF7A4DFF, 0xFFB79CFF, dp(13));
+        aniChip.setOnClickListener(x -> showPage(AnimeUi.P_ANIMES));
+        LinearLayout.LayoutParams acl = new LinearLayout.LayoutParams(WRAP, dp(26));
+        acl.rightMargin = dp(10);
+        bar.addView(aniChip, acl);
+        upChip = text("Atualização disponível ", 10.5f, WHITE, Typeface.BOLD);
         upChip.setGravity(Gravity.CENTER);
         upChip.setPadding(dp(12), 0, dp(12), 0);
         upChip.setFocusable(true);
@@ -484,7 +506,11 @@ public class Home extends Activity {
         else if (p == 2) v = buildGrid("Séries", "Apps para assistir séries", pick(SERIES));
         else if (p == 3) v = buildGrid("Apps", "Tudo o que está instalado na TV", apps);
         else if (p == 4) v = buildSettings();
-        else v = buildUpdate();
+        else if (p == 5) v = buildUpdate();
+        else if (p == AnimeUi.P_ANIMES) v = anime.animes();
+        else if (p == AnimeUi.P_CALENDAR) v = anime.calendar();
+        else if (p == AnimeUi.P_DETAIL) v = anime.detailPage();
+        else v = anime.loginPage();
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         View first = v.findViewWithTag("first");
         if (first != null) first.requestFocus();
@@ -870,6 +896,40 @@ public class Home extends Activity {
         return sv;
     }
 
+    // ------------------------------------------------------------------ animes (AniList)
+
+    AnimeUi anime;
+    TextView aniChip; // "N avisos de animes" na barra do topo
+
+    void refreshAnimeChip() {
+        if (aniChip == null || anime == null) return;
+        int n = anime.unread();
+        aniChip.setText(n == 1 ? "1 aviso de anime" : n + " avisos de animes");
+        aniChip.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    /** Confere episódios e temporadas novas de tempos em tempos enquanto o launcher está vivo. */
+    final Runnable animeTick = new Runnable() {
+        @Override public void run() {
+            anime.checkNotices(false);
+            handler.postDelayed(this, 3 * 3600 * 1000L);
+        }
+    };
+
+    /** Abre o app da plataforma, na página do anime quando o app aceita o endereço. */
+    void openPlatform(AppInfo app, String url) {
+        String link = Platforms.deepLink(app.pkg, url);
+        if (link != null) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)).setPackage(app.pkg)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            } catch (Exception ignored) { // o app não abre endereços: cai para a abertura normal
+            }
+        }
+        launch(app);
+    }
+
     void showInfo() {
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mi);
@@ -1149,7 +1209,7 @@ public class Home extends Activity {
     /** Ícones vetoriais simples, desenhados numa grade de 24x24. */
     static class Icon extends View {
         static final int HOME = 0, FILM = 1, TV = 2, GRID = 3, GEAR = 4, SEARCH = 5, WIFI = 6, USER = 7,
-                PLAY = 8, INFO = 9, PLUS = 10, UPDATE = 17, SOUND = 11, REMOTE = 12, DISK = 13, CLOCK = 14, GLOBE = 15, CODE = 16;
+                PLAY = 8, INFO = 9, PLUS = 10, UPDATE = 17, CALENDAR = 18, STAR = 19, SOUND = 11, REMOTE = 12, DISK = 13, CLOCK = 14, GLOBE = 15, CODE = 16;
         final int type;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
         final Path path = new Path();
@@ -1317,6 +1377,24 @@ public class Home extends Activity {
                     path.lineTo(17, 10);
                     c.drawPath(path, p);
                     c.drawLine(4.5f, 20, 19.5f, 20, p);
+                    break;
+                case CALENDAR:
+                    stroke(2);
+                    c.drawRoundRect(3.5f, 5.5f, 20.5f, 20.5f, 2.5f, 2.5f, p);
+                    c.drawLine(3.5f, 10.5f, 20.5f, 10.5f, p);
+                    c.drawLine(8, 3, 8, 7, p);
+                    c.drawLine(16, 3, 16, 7, p);
+                    break;
+                case STAR:
+                    for (int i = 0; i < 10; i++) {
+                        double ang = -Math.PI / 2 + i * Math.PI / 5;
+                        float rad = i % 2 == 0 ? 9.5f : 4.2f;
+                        float x = 12 + (float) Math.cos(ang) * rad, y = 12.6f + (float) Math.sin(ang) * rad;
+                        if (i == 0) path.moveTo(x, y);
+                        else path.lineTo(x, y);
+                    }
+                    path.close();
+                    c.drawPath(path, p);
                     break;
                 case PLUS:
                     stroke(2.2f);

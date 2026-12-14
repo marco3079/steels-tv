@@ -94,3 +94,17 @@ Não usa Gradle; o [`build.sh`](build.sh) chama `aapt2`, `javac`, `d8`, `zipalig
 - A busca abre a busca do sistema, quando a TV tem uma.
 - As telas de ajuste (rede, imagem, som) continuam sendo as do sistema; só o menu que leva até elas é do launcher.
 - Testado em uma TCL com Android TV 11, 1 GB de RAM e tela 1280x720.
+
+## Animes (AniList)
+
+- **Calendário**: episódios dos próximos 7 dias, com horário, número do episódio e em quais plataformas passam.
+- **Animes**: busca, favoritos e avisos de episódio novo e de temporada nova dos favoritos.
+- **Assistir**: a tela do anime tem "Assistir no <app>" e a lista de episódios; cada um abre o app oficial
+  que estiver instalado na TV (Crunchyroll, Netflix, Prime Video, Disney+, YouTube…), na sua conta. O launcher
+  não toca vídeo nem extrai nada de site nenhum. O mapa plataforma → app fica em `src/br/steels/tv/Platforms.java`.
+- **Conta do AniList** (opcional): importa favoritos e a lista "Assistindo" e permite marcar episódio como assistido.
+  Para ligar o login no seu fork: crie um cliente em <https://anilist.co/settings/developer> com a Redirect URL
+  `https://SEU_USUARIO.github.io/steels-tv/anilist.html`, ative o GitHub Pages na pasta `/docs` e coloque o
+  número do Client ID em `res/values/strings.xml` (`anilist_client_id`). O login é feito pelo celular, no site do AniList.
+
+Os horários usam o relógio da TV: confira se o fuso horário dela está certo.
