@@ -38,7 +38,7 @@ import java.util.Set;
  */
 class AnimeUi {
 
-    static final int P_ANIMES = 6, P_CALENDAR = 7, P_DETAIL = 8, P_LOGIN = 9;
+    static final int P_ANIMES = 6, P_CALENDAR = 7, P_DETAIL = 8, P_LOGIN = 9, P_FILTER = 10;
     static final long DAY = 24L * 3600 * 1000;
     static final String[] DIAS = {"Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"};
 
@@ -358,6 +358,9 @@ class AnimeUi {
         search.setTag("first");
         search.setOnClickListener(x -> searchDialog());
         btns.addView(search, lp(128));
+        View adv = h.pill("Busca avançada", Home.Icon.GRID, 0xCC10131A, Home.WHITE, 0xFF2B303B);
+        adv.setOnClickListener(x -> h.showPage(P_FILTER));
+        btns.addView(adv, lp(140));
         View check = h.pill("Verificar novidades", Home.Icon.UPDATE, 0xCC10131A, Home.WHITE, 0xFF2B303B);
         check.setOnClickListener(x -> checkNotices(true));
         btns.addView(check, lp(160));
@@ -396,7 +399,7 @@ class AnimeUi {
         }
 
         if (results != null) {
-            v.addView(h.sectionLabel("Resultados para “" + query + "”", h.dp(14)));
+            v.addView(h.sectionLabel(resultsTitle, h.dp(14)));
             if (results.isEmpty()) v.addView(note("Nada encontrado."));
             else posterRow(v, results, P_ANIMES, false);
         }
@@ -478,6 +481,194 @@ class AnimeUi {
             h.handler.post(() -> {
                 if (g != null) {
                     results = g;
+                    resultsTitle = "Resultados para \u201C" + q + "\u201D";
+                    status = "";
+                } else status = "A busca falhou (" + er + ").";
+                refresh(P_ANIMES);
+            });
+        }).start();
+    }
+
+    // ------------------------------------------------------------------ busca avançada (página 10)
+
+    static final String[][] GENEROS = {{"Action", "Ação"}, {"Adventure", "Aventura"}, {"Comedy", "Comédia"}, {"Drama", "Drama"},
+            {"Fantasy", "Fantasia"}, {"Romance", "Romance"}, {"Sci-Fi", "Ficção científica"}, {"Slice of Life", "Cotidiano"},
+            {"Sports", "Esportes"}, {"Supernatural", "Sobrenatural"}, {"Mystery", "Mistério"}, {"Psychological", "Psicológico"},
+            {"Thriller", "Suspense"}, {"Horror", "Terror"}, {"Mecha", "Mecha"}, {"Music", "Música"}, {"Mahou Shoujo", "Garota mágica"},
+            {"Ecchi", "Ecchi"}};
+    static final String[][] FORMATOS = {{"", "Qualquer"}, {"TV", "Série de TV"}, {"MOVIE", "Filme"}, {"OVA", "OVA"}, {"ONA", "ONA (web)"},
+            {"SPECIAL", "Especial"}, {"TV_SHORT", "Curta"}};
+    static final String[][] SITUACOES = {{"", "Qualquer"}, {"RELEASING", "Em exibição"}, {"FINISHED", "Finalizado"}, {"NOT_YET_RELEASED", "Em breve"}};
+    static final String[][] TEMPORADAS = {{"", "Qualquer"}, {"WINTER", "Inverno (jan–mar)"}, {"SPRING", "Primavera (abr–jun)"},
+            {"SUMMER", "Verão (jul–set)"}, {"FALL", "Outono (out–dez)"}};
+    static final String[][] ORDENS = {{"POPULARITY_DESC", "Mais populares"}, {"SCORE_DESC", "Melhor nota"}, {"TRENDING_DESC", "Em alta"},
+            {"START_DATE_DESC", "Mais recentes"}};
+
+    final Set<String> fGenres = new LinkedHashSet<>();
+    String fFormat = "", fStatus = "", fSeason = "", fYear = "", fSort = "POPULARITY_DESC", resultsTitle = "";
+
+    /** Etiqueta marcável; pinta sozinha conforme seleção e foco. */
+    TextView chip(String label, final boolean[] on) {
+        final TextView t = h.text(label, 11, Home.WHITE, Typeface.NORMAL);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(h.dp(13), 0, h.dp(13), 0);
+        t.setFocusable(true);
+        final GradientDrawable g = h.rr(0xCC10131A, h.dp(15));
+        t.setBackground(g);
+        final Runnable paint = () -> {
+            g.setColor(on[0] ? 0xFF1553D6 : 0xCC10131A);
+            g.setStroke(h.dp(t.isFocused() ? 2 : 1), t.isFocused() ? Home.WHITE : on[0] ? 0xFF5C9BFF : 0xFF2B303B);
+            t.setTypeface(Typeface.DEFAULT, on[0] ? Typeface.BOLD : Typeface.NORMAL);
+        };
+        t.setTag(R.string.app_name, paint);
+        t.setOnFocusChangeListener((x, has) -> paint.run());
+        paint.run();
+        return t;
+    }
+
+    static void repaint(View chip) {
+        Object p = chip.getTag(R.string.app_name);
+        if (p instanceof Runnable) ((Runnable) p).run();
+    }
+
+    void addChip(LinearLayout row, View c) {
+        int w = Home.WRAP;
+        if (c instanceof TextView) { // largura medida em negrito, para o texto não cortar ao marcar
+            android.graphics.Paint m = new android.graphics.Paint(((TextView) c).getPaint());
+            m.setTypeface(Typeface.DEFAULT_BOLD);
+            w = (int) m.measureText(((TextView) c).getText().toString()) + h.dp(30);
+        }
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h.dp(30));
+        p.rightMargin = h.dp(8);
+        row.addView(c, p);
+    }
+
+    /** Linha em que só uma opção fica marcada. */
+    void choiceRow(LinearLayout v, String title, String[][] opts, final String[] holder) {
+        v.addView(h.sectionLabel(title, h.dp(8)));
+        final LinearLayout row = h.hRow(v);
+        final List<boolean[]> states = new ArrayList<>();
+        for (final String[] o : opts) {
+            final boolean[] on = {o[0].equals(holder[0])};
+            states.add(on);
+            TextView c = chip(o[1], on);
+            c.setOnClickListener(x -> {
+                holder[0] = o[0];
+                for (int i = 0; i < states.size(); i++) {
+                    states.get(i)[0] = states.get(i) == on;
+                    repaint(row.getChildAt(i));
+                }
+                saveFilter(title, o[0]);
+            });
+            addChip(row, c);
+        }
+    }
+
+    void saveFilter(String title, String value) {
+        if (title.startsWith("Formato")) fFormat = value;
+        else if (title.startsWith("Situação")) fStatus = value;
+        else if (title.startsWith("Temporada")) fSeason = value;
+        else if (title.startsWith("Ano")) fYear = value;
+        else fSort = value;
+    }
+
+    View filterPage() {
+        LinearLayout v = column();
+        header(v, "Busca avançada", "Combine nome, categorias, formato, situação, temporada e ano · dados do AniList");
+
+        LinearLayout btns = new LinearLayout(h);
+        btns.setClipChildren(false);
+        btns.setPadding(h.dp(2), 0, 0, h.dp(2));
+        View go = h.pill("Buscar", Home.Icon.SEARCH, Home.WHITE, 0xFF0A0C10, Home.WHITE);
+        go.setTag("first");
+        go.setOnClickListener(x -> doBrowse());
+        btns.addView(go, lp(100));
+        final String nome = query.isEmpty() ? "Nome: qualquer" : "Nome: " + (query.length() > 18 ? query.substring(0, 18) + "…" : query);
+        View name = h.pill(nome, Home.Icon.SEARCH, 0xCC10131A, Home.WHITE, 0xFF2B303B);
+        name.setOnClickListener(x -> nameDialog());
+        btns.addView(name, lp(Math.max(150, 60 + nome.length() * 7)));
+        View clear = h.pill("Limpar filtros", Home.Icon.PLUS, 0xCC10131A, Home.WHITE, 0xFF2B303B);
+        clear.setOnClickListener(x -> {
+            fGenres.clear();
+            fFormat = fStatus = fSeason = fYear = query = "";
+            fSort = "POPULARITY_DESC";
+            refresh(P_FILTER);
+        });
+        btns.addView(clear, lp(130));
+        View back = h.pill("Voltar", Home.Icon.PLAY, 0xCC10131A, Home.WHITE, 0xFF2B303B);
+        back.setOnClickListener(x -> h.showPage(P_ANIMES));
+        btns.addView(back, lp(96));
+        v.addView(btns);
+
+        v.addView(h.sectionLabel("Categorias (pode marcar várias)", h.dp(8)));
+        LinearLayout gr = h.hRow(v);
+        for (final String[] gname : GENEROS) {
+            final boolean[] on = {fGenres.contains(gname[0])};
+            final TextView c = chip(gname[1], on);
+            c.setOnClickListener(x -> {
+                on[0] = !on[0];
+                if (on[0]) fGenres.add(gname[0]);
+                else fGenres.remove(gname[0]);
+                repaint(c);
+            });
+            addChip(gr, c);
+        }
+        choiceRow(v, "Formato", FORMATOS, new String[]{fFormat});
+        choiceRow(v, "Situação", SITUACOES, new String[]{fStatus});
+        choiceRow(v, "Temporada do ano", TEMPORADAS, new String[]{fSeason});
+        int now = Calendar.getInstance().get(Calendar.YEAR);
+        String[][] anos = new String[14][];
+        anos[0] = new String[]{"", "Qualquer"};
+        for (int i = 1; i < anos.length; i++) anos[i] = new String[]{String.valueOf(now + 2 - i), String.valueOf(now + 2 - i)};
+        choiceRow(v, "Ano", anos, new String[]{fYear});
+        choiceRow(v, "Ordenar por", ORDENS, new String[]{fSort});
+        return scroll(v);
+    }
+
+    void nameDialog() {
+        final EditText input = new EditText(h);
+        input.setSingleLine(true);
+        input.setHint("Nome do anime (opcional)");
+        input.setText(query);
+        new AlertDialog.Builder(h, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Nome")
+                .setView(input)
+                .setPositiveButton("OK", (x, w) -> {
+                    query = input.getText().toString().trim();
+                    refresh(P_FILTER);
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    void doBrowse() {
+        final List<String> genres = new ArrayList<>(fGenres);
+        List<String> parts = new ArrayList<>();
+        if (!query.isEmpty()) parts.add("\u201C" + query + "\u201D");
+        for (String[] g : GENEROS) if (fGenres.contains(g[0])) parts.add(g[1]);
+        for (String[] o : FORMATOS) if (!fFormat.isEmpty() && o[0].equals(fFormat)) parts.add(o[1]);
+        for (String[] o : SITUACOES) if (!fStatus.isEmpty() && o[0].equals(fStatus)) parts.add(o[1]);
+        for (String[] o : TEMPORADAS) if (!fSeason.isEmpty() && o[0].equals(fSeason)) parts.add(o[1]);
+        if (!fYear.isEmpty()) parts.add(fYear);
+        final String title = parts.isEmpty() ? "Resultados" : "Resultados: " + TextUtils.join(" · ", parts);
+        final String q = query, fo = fFormat, st = fStatus, se = fSeason, so = fSort;
+        final int year = fYear.isEmpty() ? 0 : Integer.parseInt(fYear);
+        status = "Buscando…";
+        h.showPage(P_ANIMES);
+        new Thread(() -> {
+            List<AniList.Anime> got = null;
+            String err = null;
+            try {
+                got = api.browse(q, genres, fo, st, se, year, so);
+            } catch (Exception e) {
+                err = e.getMessage();
+            }
+            final List<AniList.Anime> g = got;
+            final String er = err;
+            h.handler.post(() -> {
+                if (g != null) {
+                    results = g;
+                    resultsTitle = title;
                     status = "";
                 } else status = "A busca falhou (" + er + ").";
                 refresh(P_ANIMES);

@@ -42,9 +42,9 @@ class AniList {
     static final String URL_API = "https://graphql.anilist.co";
     static final int PORT = 8765;
 
-    static final String MEDIA = "id title{romaji english} coverImage{medium large} status episodes format averageScore "
+    static final String MEDIA = "id title{romaji english} coverImage{large extraLarge} status episodes format averageScore "
             + "popularity isAdult isFavourite nextAiringEpisode{airingAt episode} externalLinks{site type url} mediaListEntry{progress status}";
-    static final String RELATIONS = " relations{edges{relationType node{id type status title{romaji english} coverImage{medium large}}}} streamingEpisodes{title thumbnail url site}";
+    static final String RELATIONS = " relations{edges{relationType node{id type status title{romaji english} coverImage{large extraLarge}}}} streamingEpisodes{title thumbnail url site}";
 
     /** Um anime, só com o que as telas usam. */
     static class Anime {
@@ -73,8 +73,8 @@ class AniList {
             }
             JSONObject c = m.optJSONObject("coverImage");
             if (c != null) {
-                a.picture = c.optString("medium", "");
-                a.pictureLarge = c.optString("large", a.picture);
+                a.picture = c.optString("large", "");
+                a.pictureLarge = c.optString("extraLarge", a.picture);
             }
             a.status = m.optString("status", "");
             a.format = m.optString("format", "");
@@ -273,6 +273,21 @@ class AniList {
     List<Anime> search(String text) throws Exception {
         String q = "query($s:String){Page(perPage:24){media(search:$s,type:ANIME,isAdult:false,sort:POPULARITY_DESC){" + MEDIA + "}}}";
         return mediaList(gql(q, vars("s", text)).getJSONObject("Page").optJSONArray("media"));
+    }
+
+    /** Busca com filtros; qualquer filtro vazio (ou ano 0) é ignorado. */
+    List<Anime> browse(String text, Collection<String> genres, String format, String status, String season, int year, String sort) throws Exception {
+        JSONObject v = new JSONObject();
+        if (text != null && !text.isEmpty()) v.put("s", text);
+        if (genres != null && !genres.isEmpty()) v.put("g", new JSONArray(genres));
+        if (!format.isEmpty()) v.put("f", format);
+        if (!status.isEmpty()) v.put("st", status);
+        if (!season.isEmpty()) v.put("se", season);
+        if (year > 0) v.put("y", year);
+        v.put("o", new JSONArray().put(sort.isEmpty() ? "POPULARITY_DESC" : sort));
+        String q = "query($s:String,$g:[String],$f:MediaFormat,$st:MediaStatus,$se:MediaSeason,$y:Int,$o:[MediaSort]){Page(perPage:40){"
+                + "media(search:$s,genre_in:$g,format:$f,status:$st,season:$se,seasonYear:$y,sort:$o,type:ANIME,isAdult:false){" + MEDIA + "}}}";
+        return mediaList(gql(q, v).getJSONObject("Page").optJSONArray("media"));
     }
 
     /** Vários animes de uma vez, com as continuações (para a tela de detalhe e para os avisos). */

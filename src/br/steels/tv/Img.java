@@ -20,7 +20,7 @@ import java.util.concurrent.Executors;
 /** Carrega capas da internet com pouco uso de memória: reduz na leitura, guarda em disco e num cache pequeno. */
 class Img {
 
-    private static final LruCache<String, Bitmap> MEM = new LruCache<String, Bitmap>(6 * 1024 * 1024) {
+    private static final LruCache<String, Bitmap> MEM = new LruCache<String, Bitmap>(10 * 1024 * 1024) {
         @Override protected int sizeOf(String k, Bitmap b) {
             return b.getByteCount();
         }
@@ -61,6 +61,7 @@ class Img {
                 o = new BitmapFactory.Options();
                 o.inSampleSize = sample;
                 o.inPreferredConfig = Bitmap.Config.RGB_565;
+                o.inDither = true;
                 final Bitmap b = BitmapFactory.decodeFile(file.getPath(), o);
                 if (b == null) {
                     file.delete();

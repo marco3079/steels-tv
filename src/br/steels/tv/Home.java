@@ -137,6 +137,9 @@ public class Home extends Activity {
         main.addView(buildTopBar(), new LinearLayout.LayoutParams(MATCH, dp(34)));
         content = new FrameLayout(this);
         content.setClipChildren(false);
+        // as páginas rolam com recorte desligado (para o cartão em foco crescer), então o limite fica aqui
+        content.addOnLayoutChangeListener((cv, cl, ct, cr, cb, ol, ot, or, ob) ->
+                cv.setClipBounds(new android.graphics.Rect(-dp(14), 0, cr - cl + dp(40), cb - ct + dp(40))));
         main.addView(content, new LinearLayout.LayoutParams(MATCH, 0, 1));
         row.addView(main, new LinearLayout.LayoutParams(0, MATCH, 1));
         root.addView(row, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -190,6 +193,7 @@ public class Home extends Activity {
     @Override public void onBackPressed() {
         if (page == 5) showPage(4);
         else if (page == AnimeUi.P_DETAIL) showPage(anime.detailFrom);
+        else if (page == AnimeUi.P_FILTER) showPage(AnimeUi.P_ANIMES);
         else if (page == AnimeUi.P_LOGIN) {
             anime.api.stopLogin();
             showPage(AnimeUi.P_ANIMES);
@@ -380,7 +384,7 @@ public class Home extends Activity {
         for (int i = 0; i < menuViews.length; i++) {
             LinearLayout item = (LinearLayout) menuViews[i];
             int mp = MENU_PAGE[i];
-            boolean sel = mp == page || (page == 5 && mp == 4) || (page == AnimeUi.P_LOGIN && mp == AnimeUi.P_ANIMES)
+            boolean sel = mp == page || (page == 5 && mp == 4) || ((page == AnimeUi.P_LOGIN || page == AnimeUi.P_FILTER) && mp == AnimeUi.P_ANIMES)
                     || (page == AnimeUi.P_DETAIL && mp == anime.detailFrom), foc = item.isFocused();
             GradientDrawable g;
             if (sel) {
@@ -510,6 +514,7 @@ public class Home extends Activity {
         else if (p == AnimeUi.P_ANIMES) v = anime.animes();
         else if (p == AnimeUi.P_CALENDAR) v = anime.calendar();
         else if (p == AnimeUi.P_DETAIL) v = anime.detailPage();
+        else if (p == AnimeUi.P_FILTER) v = anime.filterPage();
         else v = anime.loginPage();
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         View first = v.findViewWithTag("first");
