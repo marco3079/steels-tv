@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Steel\'s TV</string>
     <!-- Client ID do AniList (número público, de anilist.co/settings/developer). Vazio = sem login. -->
-    <string name="anilist_client_id"></string>
+    <string name="anilist_client_id">60034</string>
     <string name="tagline">Sua diversão, em um só lugar.</string>
 </resources>
