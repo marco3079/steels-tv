@@ -1,0 +1,11 @@
+# compilação
+/out/
+/SteelsTV.apk
+*.idsig
+# chaves de assinatura: nunca vão para o repositório
+*.keystore
+keystore.properties
+# sobras locais
+/sdk/
+/adb_dl/
+/steelstv/

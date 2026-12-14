@@ -1,0 +1,55 @@
+name: Compilar e publicar
+
+# A cada commit no main: compila o APK, assina e publica na release "latest".
+# A TV compara o commit instalado com o versao.json dessa release.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # o número da versão é a contagem de commits
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Compilar e assinar
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export KEYSTORE_FILE="$RUNNER_TEMP/release.keystore" KEY_ALIAS=steels
+          fi
+          bash build.sh
+
+      - name: Publicar na release latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f latest
+          git push -f origin latest
+          NOTAS="Versão $(git rev-parse --short HEAD) (nº $(git rev-list --count HEAD)): $(git log -1 --format=%s)"
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest --title "Steel's TV (última versão)" --notes "$NOTAS"
+          else
+            gh release create latest --title "Steel's TV (última versão)" --notes "$NOTAS"
+          fi
+          # o APK sobe antes do versao.json: a TV só vê a versão nova quando o APK já está lá
+          gh release upload latest SteelsTV.apk --clobber
+          gh release upload latest out/versao.json --clobber
